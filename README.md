@@ -2,14 +2,16 @@
 
 [![CI](https://github.com/shurugiken/cloudflare-tunnel-zero-trust/actions/workflows/ci.yml/badge.svg)](https://github.com/shurugiken/cloudflare-tunnel-zero-trust/actions/workflows/ci.yml)
 
+## What it does
+
 Expose a local HTTP service over HTTPS with **zero open inbound ports** using
 [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/)
-(`cloudflared`) managed as a hardened `systemd` service.
+(`cloudflared`) managed as a `systemd` service.
 
 ## The problem
 
-You have a service running on a homelab box, a dev VM, or a Raspberry Pi —
-say a small API on `127.0.0.1:8080` — and you want to reach it over the public
+You have a service running on a homelab box, a dev VM, or a Raspberry Pi,
+say a small API on `127.0.0.1:8080`, and you want to reach it over the public
 internet. The traditional answer is to:
 
 - forward a port on your router,
@@ -24,7 +26,7 @@ Cloudflare Tunnel flips the model. `cloudflared` makes an **outbound-only**
 connection from your box to Cloudflare's edge and holds it open. Public traffic
 arrives at Cloudflare, is terminated and inspected there, and is then pushed
 down that existing outbound connection to your local service. Your host never
-listens on a public port — the firewall stays fully closed inbound.
+listens on a public port: the firewall stays fully closed inbound.
 
 ## Architecture
 
@@ -55,7 +57,7 @@ The arrow from the edge to `cloudflared` rides the connection that
 | Setup | One command, no account login | Create tunnel + token in dashboard |
 | Hostname | Random `*.trycloudflare.com`, changes each run | Stable hostname you control (your domain) |
 | Auth to Cloudflare | None | Tunnel token (credential) |
-| Persistence | Ephemeral — gone when process stops | Durable, survives restarts |
+| Persistence | Ephemeral (gone when process stops) | Durable, survives restarts |
 | Zero Trust / Access policies | Not supported | Supported (layer auth in front) |
 | Good for | Quick demos, sharing a dev server | Anything you run continuously |
 
@@ -74,10 +76,10 @@ a named tunnel for production.
 - **Layer Zero Trust auth in front.** With a named tunnel you can put
   [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/policies/access/)
   in front of the hostname and require SSO / one-time PIN / device posture
-  *before* a request ever reaches your service — identity-aware access without
-  touching your app.
+  *before* a request ever reaches your service (identity-aware access without
+  touching your app).
 - **Least-exposure local binding.** The example service binds to `127.0.0.1`,
-  so it is reachable only by `cloudflared` on the same host, never on the LAN.
+  so it is reachable only from the same host, never on the LAN.
 
 ## Setup
 
@@ -91,7 +93,7 @@ sudo ./install.sh
 
 This detects your CPU architecture (`x86_64` / `aarch64`), downloads the
 official static `cloudflared` binary to `/usr/local/bin`, marks it executable,
-and prints the version. It is idempotent — re-running it just refreshes the
+and prints the version. It is idempotent: re-running it just refreshes the
 binary.
 
 ### 2. Start the example service
@@ -126,7 +128,7 @@ Read it from the logs:
 sudo journalctl -u service-tunnel.service -f
 ```
 
-Open that URL in a browser — you are now hitting your `127.0.0.1:8080` service
+Open that URL in a browser. You are now hitting your `127.0.0.1:8080` service
 over HTTPS, with no inbound port open on your host.
 
 ## Production notes
@@ -150,7 +152,7 @@ ExecStart=/usr/local/bin/cloudflared tunnel --no-autoupdate run
 ```
 
 ```bash
-sudo install -m 600 -o root -g root /dev/null /etc/cloudflared/tunnel.env
+sudo install -D -m 600 -o root -g root /dev/null /etc/cloudflared/tunnel.env
 # then write TUNNEL_TOKEN=... into it
 ```
 
@@ -172,6 +174,18 @@ directives; enable them in production:
 
 Apply with `sudo systemctl daemon-reload && sudo systemctl restart service-tunnel.service`,
 and verify exposure with `systemd-analyze security service-tunnel.service`.
+
+## Current limitations
+
+- The unit starts a quick tunnel. The address changes on every restart, and anyone who has it can reach the service. A sign-in page through Cloudflare Access needs a named tunnel.
+- `verify.sh` checks the local service, the systemd unit and the process. It can pass while the public address is down.
+- The installer covers Linux on x86-64 and ARM64 only.
+- The systemd hardening options are in the unit but commented out.
+
+## What's next
+
+- Let `verify.sh` take the public URL and test the HTTPS path through Cloudflare.
+- Turn the systemd hardening on by default and test the unit with it.
 
 ## License
 
